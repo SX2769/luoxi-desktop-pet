@@ -1,0 +1,16 @@
+name: fetch-lagrange
+on:
+  push:
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: download
+        run: |
+          curl -L -o lagrange.tar.gz "https://github.com/LagrangeDev/Lagrange.Core/releases/download/nightly/Lagrange.OneBot_linux-arm64_net9.0_SelfContained.tar.gz"
+          ls -la lagrange.tar.gz
+      - name: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: lagrange-arm64
+          path: lagrange.tar.gz
