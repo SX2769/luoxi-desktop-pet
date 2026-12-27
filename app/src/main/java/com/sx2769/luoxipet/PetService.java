@@ -131,12 +131,8 @@ public class PetService extends Service implements PetView.Host {
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null) {
             String a = intent.getAction();
-            if ("STOP".equals(a)) {
-                stopSelf();
-                return START_NOT_STICKY;
-            }
             if (a != null && !a.isEmpty()) {
-                handlePanel(a);
+                doAction(a);
             }
         }
         return START_NOT_STICKY;
@@ -267,34 +263,32 @@ public class PetService extends Service implements PetView.Host {
         scheduleStroll(4000 + rnd.nextInt(5000));
     }
 
-    // ---- 控制面板 ----
-    private void handlePanel(String a) {
+    // ---- 唯一的动作入口：控制面板和长按菜单都调它 ----
+    private void doAction(String a) {
+        if (a == null) return;
+        switch (a) {
+            case "STOP":
+                stopSelf();
+                return;
+            case "INPUT":
+                showInput();
+                return;
+            default:
+                break;
+        }
         if (petView == null) return;
         switch (a) {
             case "WAVE":
-                if (sleeping) {
-                    sleeping = false;
-                    petView.play("idle", true);
-                    sayKey("wake");
-                } else {
-                    petView.play("wave", false);
-                    sayKey("click");
-                }
+                doWave();
                 break;
             case "BOW":
-                sleeping = false;
-                petView.play("bow", false);
-                sayKey("pat");
+                doPat();
                 break;
             case "MEAL":
-                sleeping = false;
-                petView.play("meal", false);
-                sayKey("eat");
+                doEat();
                 break;
             case "FIREWORKS":
-                sleeping = false;
-                petView.play("fireworks", false);
-                sayKey("fireworks");
+                doFireworks();
                 break;
             case "TOGGLE_SLEEP":
                 toggleSleep();
@@ -314,6 +308,35 @@ public class PetService extends Service implements PetView.Host {
             default:
                 break;
         }
+    }
+
+    private void doWave() {
+        if (sleeping) {
+            sleeping = false;
+            petView.play("idle", true);
+            sayKey("wake");
+        } else {
+            petView.play("wave", false);
+            sayKey("click");
+        }
+    }
+
+    private void doPat() {
+        sleeping = false;
+        petView.play("bow", false);
+        sayKey("pat");
+    }
+
+    private void doEat() {
+        sleeping = false;
+        petView.play("meal", false);
+        sayKey("eat");
+    }
+
+    private void doFireworks() {
+        sleeping = false;
+        petView.play("fireworks", false);
+        sayKey("fireworks");
     }
 
     private void toggleSleep() {
@@ -360,8 +383,7 @@ public class PetService extends Service implements PetView.Host {
             return;
         }
         if (quiet) return;
-        petView.play("wave", false);
-        sayKey("click");
+        doWave();
     }
 
     @Override public void onDragStart() {
@@ -426,56 +448,16 @@ public class PetService extends Service implements PetView.Host {
                 stay ? "让它溜达" : "原地不动",
                 "退出桌宠"
         };
+        String[] acts = new String[]{
+                "INPUT", "BOW", "WAVE", "TOGGLE_SLEEP", "MEAL", "FIREWORKS",
+                "SCALE_UP", "SCALE_DOWN", "TOGGLE_QUIET", "TOGGLE_STAY", "STOP"
+        };
         AlertDialog d = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                 .setTitle("洛汐")
-                .setItems(items, (dialog, which) -> onMenu(which))
+                .setItems(items, (dialog, which) -> doAction(acts[which]))
                 .create();
         prepDialog(d);
         d.show();
-    }
-
-    private void onMenu(int which) {
-        switch (which) {
-            case 0:
-                showInput();
-                break;
-            case 1:
-                sleeping = false;
-                petView.play("bow", false);
-                sayKey("pat");
-                break;
-            case 2:
-                handlePanel("WAVE");
-                break;
-            case 3:
-                toggleSleep();
-                break;
-            case 4:
-                sleeping = false;
-                petView.play("meal", false);
-                sayKey("eat");
-                break;
-            case 5:
-                sleeping = false;
-                petView.play("fireworks", false);
-                sayKey("fireworks");
-                break;
-            case 6:
-                setScale(Math.min(1.5f, k + 0.15f));
-                break;
-            case 7:
-                setScale(Math.max(0.7f, k - 0.15f));
-                break;
-            case 8:
-                toggleQuiet();
-                break;
-            case 9:
-                toggleStay();
-                break;
-            case 10:
-                stopSelf();
-                break;
-        }
     }
 
     private void setScale(float nk) {
