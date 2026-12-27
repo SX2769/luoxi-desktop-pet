@@ -20,6 +20,7 @@ public class MainActivity extends Activity {
 
     private TextView status;
     private Button quietBtn;
+    private Button stayBtn;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -95,6 +96,10 @@ public class MainActivity extends Activity {
         quietBtn = button("安静一会儿", "TOGGLE_QUIET", 0xFF2E7D96);
         addRow(root, quietBtn, button("缩小", "SCALE_DOWN", 0xFF2E7D96));
 
+        stayBtn = makeButton("原地不动", 0xFF2E7D96, 14);
+        stayBtn.setOnClickListener(v -> sendAction("TOGGLE_STAY"));
+        addWide(root, stayBtn);
+
         Button exit = makeButton("退出桌宠", 0xFFA64B4B, 15);
         LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(46));
@@ -136,6 +141,13 @@ public class MainActivity extends Activity {
         parent.addView(row, rlp);
     }
 
+    private void addWide(LinearLayout parent, Button b) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(44));
+        lp.topMargin = dp(10);
+        parent.addView(b, lp);
+    }
+
     private Button makeButton(String text, int color, float size) {
         Button b = new Button(this);
         b.setText(text);
@@ -170,6 +182,10 @@ public class MainActivity extends Activity {
         if (quietBtn != null) {
             SharedPreferences sp = getSharedPreferences("pet_prefs", MODE_PRIVATE);
             quietBtn.setText(sp.getBoolean("quiet", false) ? "恢复说话" : "安静一会儿");
+        }
+        if (stayBtn != null) {
+            SharedPreferences sp = getSharedPreferences("pet_prefs", MODE_PRIVATE);
+            stayBtn.setText(sp.getBoolean("stay", false) ? "让它溜达" : "原地不动");
         }
     }
 
