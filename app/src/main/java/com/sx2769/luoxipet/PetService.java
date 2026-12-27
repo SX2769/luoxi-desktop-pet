@@ -249,9 +249,10 @@ public class PetService extends Service implements PetView.Host {
 
     private void startStroll() {
         if (stay) return;
-        int dir = rnd.nextBoolean() ? 1 : -1;
-        walkDx = dir * (1.2f + rnd.nextFloat() * 1.8f);
-        walkDy = (rnd.nextFloat() - 0.5f) * 0.6f;
+        double ang = rnd.nextDouble() * Math.PI * 2;
+        float sp = 1.2f + rnd.nextFloat() * 1.8f;
+        walkDx = (float) Math.cos(ang) * sp;
+        walkDy = (float) Math.sin(ang) * sp;
         walkFrames = 45 + rnd.nextInt(55);
         walkFrame = 0;
         strolling = true;
