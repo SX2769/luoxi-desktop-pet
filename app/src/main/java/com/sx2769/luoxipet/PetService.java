@@ -43,6 +43,7 @@ public class PetService extends Service implements PetView.Host {
     private float k = 1f;
     private boolean sleeping = false;
     private boolean quiet = false;
+    private boolean stay = false;
     private float posX, posY;
     private int dragStartX, dragStartY;
     private float dragDownX, dragDownY;
@@ -54,6 +55,7 @@ public class PetService extends Service implements PetView.Host {
 
     private final Runnable stroller = new Runnable() {
         @Override public void run() {
+            if (stay) return;
             if (draggingNow || sleeping || petView == null) {
                 scheduleStroll(3000);
                 return;
@@ -107,6 +109,7 @@ public class PetService extends Service implements PetView.Host {
         loadRules();
         SharedPreferences sp = getSharedPreferences("pet_prefs", MODE_PRIVATE);
         quiet = sp.getBoolean("quiet", false);
+        stay = sp.getBoolean("stay", false);
         wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
         petView = new PetView(this, this);
         lp = new WindowManager.LayoutParams(
@@ -245,6 +248,7 @@ public class PetService extends Service implements PetView.Host {
     }
 
     private void startStroll() {
+        if (stay) return;
         int dir = rnd.nextBoolean() ? 1 : -1;
         walkDx = dir * (1.2f + rnd.nextFloat() * 1.8f);
         walkDy = (rnd.nextFloat() - 0.5f) * 0.6f;
@@ -303,6 +307,9 @@ public class PetService extends Service implements PetView.Host {
             case "TOGGLE_QUIET":
                 toggleQuiet();
                 break;
+            case "TOGGLE_STAY":
+                toggleStay();
+                break;
             default:
                 break;
         }
@@ -318,6 +325,22 @@ public class PetService extends Service implements PetView.Host {
             endStroll();
             petView.play("sleep", true);
             sayKey("sleep");
+        }
+    }
+
+    private void toggleStay() {
+        stay = !stay;
+        getSharedPreferences("pet_prefs", MODE_PRIVATE).edit().putBoolean("stay", stay).apply();
+        sayKey(stay ? "stay_on" : "stay_off");
+        if (stay) {
+            handler.removeCallbacks(stroller);
+            if (strolling) endStroll();
+            handler.removeCallbacks(stroller);
+            strolling = false;
+            handler.removeCallbacks(stepRunnable);
+            petView.setWalking(false);
+        } else {
+            scheduleStroll(3500);
         }
     }
 
@@ -399,6 +422,7 @@ public class PetService extends Service implements PetView.Host {
                 "放大一点",
                 "缩小一点",
                 quiet ? "恢复说话" : "安静一会儿",
+                stay ? "让它溜达" : "原地不动",
                 "退出桌宠"
         };
         AlertDialog d = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
@@ -445,6 +469,9 @@ public class PetService extends Service implements PetView.Host {
                 toggleQuiet();
                 break;
             case 9:
+                toggleStay();
+                break;
+            case 10:
                 stopSelf();
                 break;
         }
