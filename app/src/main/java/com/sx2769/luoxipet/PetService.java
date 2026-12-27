@@ -8,8 +8,11 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.PixelFormat;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.Window;
@@ -36,12 +39,62 @@ public class PetService extends Service implements PetView.Host {
     private PetView petView;
     private JSONObject rules;
     private final Random rnd = new Random();
+    private final Handler handler = new Handler(Looper.getMainLooper());
     private float k = 1f;
     private boolean sleeping = false;
     private boolean quiet = false;
+    private float posX, posY;
     private int dragStartX, dragStartY;
     private float dragDownX, dragDownY;
     private boolean dragSaid = false;
+    private boolean draggingNow = false;
+    private boolean strolling = false;
+    private float walkDx, walkDy;
+    private int walkFrames, walkFrame;
+
+    private final Runnable stroller = new Runnable() {
+        @Override public void run() {
+            if (draggingNow || sleeping || petView == null) {
+                scheduleStroll(3000);
+                return;
+            }
+            startStroll();
+        }
+    };
+
+    private final Runnable stepRunnable = new Runnable() {
+        @Override public void run() {
+            if (!strolling) return;
+            if (draggingNow) {
+                endStroll();
+                return;
+            }
+            if (walkFrame >= walkFrames) {
+                endStroll();
+                return;
+            }
+            float nx = posX + walkDx;
+            float ny = posY + walkDy;
+            float maxX = Math.max(0, screenW() - lp.width);
+            float maxY = Math.max(dp(60), screenH() - lp.height - dp(100));
+            float minY = dp(60);
+            if (nx < 0 || nx > maxX) {
+                walkDx = -walkDx;
+                nx = Math.max(0, Math.min(maxX, nx));
+            }
+            if (ny < minY || ny > maxY) {
+                walkDy = -walkDy;
+                ny = Math.max(minY, Math.min(maxY, ny));
+            }
+            posX = nx;
+            posY = ny;
+            lp.x = Math.round(posX);
+            lp.y = Math.round(posY);
+            wm.updateViewLayout(petView, lp);
+            walkFrame++;
+            handler.postDelayed(this, 33);
+        }
+    };
 
     @Override public IBinder onBind(Intent intent) {
         return null;
@@ -52,6 +105,8 @@ public class PetService extends Service implements PetView.Host {
         createChannel();
         startForeground(NOTIF_ID, buildNotification());
         loadRules();
+        SharedPreferences sp = getSharedPreferences("pet_prefs", MODE_PRIVATE);
+        quiet = sp.getBoolean("quiet", false);
         wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
         petView = new PetView(this, this);
         lp = new WindowManager.LayoutParams(
@@ -61,26 +116,44 @@ public class PetService extends Service implements PetView.Host {
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.START;
-        int sw = getResources().getDisplayMetrics().widthPixels;
-        lp.x = Math.max(0, sw - dp(BASE_W_DP + 8));
-        lp.y = dp(220);
+        posX = Math.max(0, screenW() - dp(BASE_W_DP + 8));
+        posY = dp(220);
+        lp.x = Math.round(posX);
+        lp.y = Math.round(posY);
         wm.addView(petView, lp);
         petView.play("idle", true);
+        scheduleStroll(5000 + rnd.nextInt(4000));
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && "STOP".equals(intent.getAction())) {
-            stopSelf();
+        if (intent != null) {
+            String a = intent.getAction();
+            if ("STOP".equals(a)) {
+                stopSelf();
+                return START_NOT_STICKY;
+            }
+            if (a != null && !a.isEmpty()) {
+                handlePanel(a);
+            }
         }
         return START_NOT_STICKY;
     }
 
     @Override public void onDestroy() {
+        handler.removeCallbacksAndMessages(null);
         try {
             if (petView != null && wm != null) wm.removeView(petView);
         } catch (Exception ignored) {
         }
         super.onDestroy();
+    }
+
+    private int screenW() {
+        return getResources().getDisplayMetrics().widthPixels;
+    }
+
+    private int screenH() {
+        return getResources().getDisplayMetrics().heightPixels;
     }
 
     private int dp(float v) {
@@ -165,6 +238,96 @@ public class PetService extends Service implements PetView.Host {
         say(pick(key));
     }
 
+    // ---- 自动溜达 ----
+    private void scheduleStroll(long delay) {
+        handler.removeCallbacks(stroller);
+        handler.postDelayed(stroller, delay);
+    }
+
+    private void startStroll() {
+        int dir = rnd.nextBoolean() ? 1 : -1;
+        walkDx = dir * (1.2f + rnd.nextFloat() * 1.8f);
+        walkDy = (rnd.nextFloat() - 0.5f) * 0.6f;
+        walkFrames = 45 + rnd.nextInt(55);
+        walkFrame = 0;
+        strolling = true;
+        if (petView != null) petView.setWalking(true);
+        handler.postDelayed(stepRunnable, 33);
+    }
+
+    private void endStroll() {
+        strolling = false;
+        handler.removeCallbacks(stepRunnable);
+        if (petView != null) petView.setWalking(false);
+        scheduleStroll(4000 + rnd.nextInt(5000));
+    }
+
+    // ---- 控制面板 ----
+    private void handlePanel(String a) {
+        if (petView == null) return;
+        switch (a) {
+            case "WAVE":
+                if (sleeping) {
+                    sleeping = false;
+                    petView.play("idle", true);
+                    sayKey("wake");
+                } else {
+                    petView.play("wave", false);
+                    sayKey("click");
+                }
+                break;
+            case "BOW":
+                sleeping = false;
+                petView.play("bow", false);
+                sayKey("pat");
+                break;
+            case "MEAL":
+                sleeping = false;
+                petView.play("meal", false);
+                sayKey("eat");
+                break;
+            case "FIREWORKS":
+                sleeping = false;
+                petView.play("fireworks", false);
+                sayKey("fireworks");
+                break;
+            case "TOGGLE_SLEEP":
+                toggleSleep();
+                break;
+            case "SCALE_UP":
+                setScale(Math.min(1.5f, k + 0.15f));
+                break;
+            case "SCALE_DOWN":
+                setScale(Math.max(0.7f, k - 0.15f));
+                break;
+            case "TOGGLE_QUIET":
+                toggleQuiet();
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void toggleSleep() {
+        if (sleeping) {
+            sleeping = false;
+            petView.play("idle", true);
+            sayKey("wake");
+        } else {
+            sleeping = true;
+            endStroll();
+            petView.play("sleep", true);
+            sayKey("sleep");
+        }
+    }
+
+    private void toggleQuiet() {
+        quiet = !quiet;
+        getSharedPreferences("pet_prefs", MODE_PRIVATE).edit().putBoolean("quiet", quiet).apply();
+        sayKey(quiet ? "quiet_on" : "quiet_off");
+    }
+
+    // ---- Host ----
     @Override public void onTap() {
         if (sleeping) {
             sleeping = false;
@@ -178,6 +341,10 @@ public class PetService extends Service implements PetView.Host {
     }
 
     @Override public void onDragStart() {
+        draggingNow = true;
+        strolling = false;
+        handler.removeCallbacks(stepRunnable);
+        petView.setWalking(false);
         dragSaid = false;
         if (sleeping) {
             sleeping = false;
@@ -186,15 +353,17 @@ public class PetService extends Service implements PetView.Host {
     }
 
     @Override public void beginDrag(float rawX, float rawY) {
-        dragStartX = lp.x;
-        dragStartY = lp.y;
+        dragStartX = Math.round(posX);
+        dragStartY = Math.round(posY);
         dragDownX = rawX;
         dragDownY = rawY;
     }
 
     @Override public void dragMove(float rawX, float rawY) {
-        lp.x = dragStartX + Math.round(rawX - dragDownX);
-        lp.y = dragStartY + Math.round(rawY - dragDownY);
+        posX = dragStartX + (rawX - dragDownX);
+        posY = dragStartY + (rawY - dragDownY);
+        lp.x = Math.round(posX);
+        lp.y = Math.round(posY);
         wm.updateViewLayout(petView, lp);
         if (!dragSaid && !quiet) {
             dragSaid = true;
@@ -203,6 +372,8 @@ public class PetService extends Service implements PetView.Host {
     }
 
     @Override public void endDrag(boolean moved) {
+        draggingNow = false;
+        scheduleStroll(5000 + rnd.nextInt(4000));
     }
 
     @Override public void onLongPress() {
@@ -221,8 +392,10 @@ public class PetService extends Service implements PetView.Host {
         String[] items = new String[]{
                 "说句话",
                 "摸摸头",
+                "挥手",
                 sleeping ? "叫醒我" : "去睡觉",
                 "吃个饭",
+                "放个烟花",
                 "放大一点",
                 "缩小一点",
                 quiet ? "恢复说话" : "安静一会儿",
@@ -247,32 +420,31 @@ public class PetService extends Service implements PetView.Host {
                 sayKey("pat");
                 break;
             case 2:
-                if (sleeping) {
-                    sleeping = false;
-                    petView.play("idle", true);
-                    sayKey("wake");
-                } else {
-                    sleeping = true;
-                    petView.play("sleep", true);
-                    sayKey("sleep");
-                }
+                handlePanel("WAVE");
                 break;
             case 3:
+                toggleSleep();
+                break;
+            case 4:
                 sleeping = false;
                 petView.play("meal", false);
                 sayKey("eat");
                 break;
-            case 4:
-                setScale(Math.min(1.5f, k + 0.15f));
-                break;
             case 5:
-                setScale(Math.max(0.7f, k - 0.15f));
+                sleeping = false;
+                petView.play("fireworks", false);
+                sayKey("fireworks");
                 break;
             case 6:
-                quiet = !quiet;
-                sayKey(quiet ? "quiet_on" : "quiet_off");
+                setScale(Math.min(1.5f, k + 0.15f));
                 break;
             case 7:
+                setScale(Math.max(0.7f, k - 0.15f));
+                break;
+            case 8:
+                toggleQuiet();
+                break;
+            case 9:
                 stopSelf();
                 break;
         }
@@ -282,6 +454,10 @@ public class PetService extends Service implements PetView.Host {
         k = nk;
         lp.width = dp(BASE_W_DP * k);
         lp.height = dp(BASE_H_DP * k);
+        posX = Math.max(0, Math.min(screenW() - lp.width, posX));
+        posY = Math.max(dp(60), Math.min(screenH() - lp.height - dp(100), posY));
+        lp.x = Math.round(posX);
+        lp.y = Math.round(posY);
         wm.updateViewLayout(petView, lp);
     }
 
