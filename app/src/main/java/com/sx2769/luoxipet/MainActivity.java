@@ -3,6 +3,7 @@ package com.sx2769.luoxipet;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -12,19 +13,24 @@ import android.provider.Settings;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 public class MainActivity extends Activity {
 
     private TextView status;
+    private Button quietBtn;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        ScrollView sv = new ScrollView(this);
+        sv.setBackgroundColor(0xFF0F2F3F);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER_HORIZONTAL);
-        root.setPadding(dp(28), dp(72), dp(28), dp(24));
-        root.setBackgroundColor(0xFF0F2F3F);
+        root.setPadding(dp(24), dp(56), dp(24), dp(24));
+        sv.addView(root, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
 
         TextView title = new TextView(this);
         title.setText("洛汐桌宠");
@@ -50,44 +56,95 @@ public class MainActivity extends Activity {
         status.setLineSpacing(dp(4), 1f);
         LinearLayout.LayoutParams stlp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        stlp.topMargin = dp(28);
+        stlp.topMargin = dp(24);
         root.addView(status, stlp);
 
-        Button start = makeButton("开启桌宠");
+        Button start = makeButton("开启桌宠", 0xFF2E7D96, 16);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(50));
-        blp.topMargin = dp(28);
+        blp.topMargin = dp(20);
         root.addView(start, blp);
         start.setOnClickListener(v -> onStartClick());
 
-        Button stop = makeButton("关闭桌宠");
+        Button stop = makeButton("关闭桌宠", 0xFF2E7D96, 16);
         LinearLayout.LayoutParams blp2 = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(50));
-        blp2.topMargin = dp(12);
+        blp2.topMargin = dp(10);
         root.addView(stop, blp2);
         stop.setOnClickListener(v -> stopService(new Intent(this, PetService.class)));
 
+        TextView panelTitle = new TextView(this);
+        panelTitle.setText("控制面板");
+        panelTitle.setTextColor(0xFFFFFFFF);
+        panelTitle.setTextSize(17);
+        panelTitle.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams ptlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        ptlp.topMargin = dp(28);
+        root.addView(panelTitle, ptlp);
+
+        addRow(root,
+                button("挥手", "WAVE", 0xFF2E7D96),
+                button("摸摸头", "BOW", 0xFF2E7D96));
+        addRow(root,
+                button("吃个饭", "MEAL", 0xFF2E7D96),
+                button("放烟花", "FIREWORKS", 0xFF2E7D96));
+        addRow(root,
+                button("睡觉/叫醒", "TOGGLE_SLEEP", 0xFF2E7D96),
+                button("放大", "SCALE_UP", 0xFF2E7D96));
+        quietBtn = button("安静一会儿", "TOGGLE_QUIET", 0xFF2E7D96);
+        addRow(root, quietBtn, button("缩小", "SCALE_DOWN", 0xFF2E7D96));
+
+        Button exit = makeButton("退出桌宠", 0xFFA64B4B, 15);
+        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(46));
+        elp.topMargin = dp(12);
+        root.addView(exit, elp);
+        exit.setOnClickListener(v -> stopService(new Intent(this, PetService.class)));
+
         TextView tips = new TextView(this);
-        tips.setText("首次使用：先允许「显示在其他应用上层」，再点开启桌宠。\n小洛汐会浮在桌面和其他应用上面，可以拖动、点一下、长按出菜单。");
+        tips.setText("首次使用：先允许「显示在其他应用上层」，再点开启桌宠。\n小洛汐会浮在桌面和其他应用上面，可以拖动、点一下、长按出菜单——待机时还会自己在屏幕上慢慢溜达。");
         tips.setTextColor(0xFF7FB6CC);
         tips.setTextSize(12);
         tips.setLineSpacing(dp(4), 1f);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        tlp.topMargin = dp(28);
+        tlp.topMargin = dp(24);
         root.addView(tips, tlp);
 
-        setContentView(root);
+        setContentView(sv);
     }
 
-    private Button makeButton(String text) {
+    private Button button(String text, String action, int color) {
+        Button b = makeButton(text, color, 14);
+        b.setOnClickListener(v -> sendAction(action));
+        return b;
+    }
+
+    private void addRow(LinearLayout parent, Button left, Button right) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rlp.topMargin = dp(10);
+        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        lp1.rightMargin = dp(6);
+        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        lp2.leftMargin = dp(6);
+        row.addView(left, lp1);
+        row.addView(right, lp2);
+        parent.addView(row, rlp);
+    }
+
+    private Button makeButton(String text, int color, float size) {
         Button b = new Button(this);
         b.setText(text);
-        b.setTextSize(16);
+        b.setTextSize(size);
         b.setTextColor(0xFFFFFFFF);
+        b.setAllCaps(false);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF2E7D96);
-        bg.setCornerRadius(dp(26));
+        bg.setColor(color);
+        bg.setCornerRadius(dp(22));
         b.setBackground(bg);
         return b;
     }
@@ -106,9 +163,22 @@ public class MainActivity extends Activity {
     }
 
     private void refreshStatus() {
-        if (status == null) return;
-        status.setText("悬浮窗权限：" + (hasOverlay() ? "已开启 ✓" : "未开启 ✗")
-                + "\n通知权限：" + (hasNotif() ? "已开启 ✓" : "未开启 ✗"));
+        if (status != null) {
+            status.setText("悬浮窗权限：" + (hasOverlay() ? "已开启 ✓" : "未开启 ✗")
+                    + "\n通知权限：" + (hasNotif() ? "已开启 ✓" : "未开启 ✗"));
+        }
+        if (quietBtn != null) {
+            SharedPreferences sp = getSharedPreferences("pet_prefs", MODE_PRIVATE);
+            quietBtn.setText(sp.getBoolean("quiet", false) ? "恢复说话" : "安静一会儿");
+        }
+    }
+
+    private void sendAction(String action) {
+        if (!hasOverlay()) {
+            onStartClick();
+            return;
+        }
+        startForegroundService(new Intent(this, PetService.class).setAction(action));
     }
 
     private void onStartClick() {
