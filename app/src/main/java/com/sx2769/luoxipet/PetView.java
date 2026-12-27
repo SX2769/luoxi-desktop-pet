@@ -3,6 +3,8 @@ package com.sx2769.luoxipet;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Movie;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -50,6 +52,7 @@ public class PetView extends View {
     private Movie current;
     private String currentName = "idle";
     private boolean loop = true;
+    private boolean walking = false;
     private long animStart;
     private String bubble;
     private long bubbleUntil = 0L;
@@ -84,6 +87,17 @@ public class PetView extends View {
         bubbleText.setTypeface(Typeface.DEFAULT_BOLD);
         bubbleText.setTextAlign(Paint.Align.CENTER);
         petPaint.setFilterBitmap(true);
+        // 提亮一点、加一点饱和度，别在浅色壁纸上发灰
+        ColorMatrix cm = new ColorMatrix();
+        cm.setSaturation(1.18f);
+        ColorMatrix bright = new ColorMatrix(new float[]{
+                1, 0, 0, 0, 20,
+                0, 1, 0, 0, 20,
+                0, 0, 1, 0, 20,
+                0, 0, 0, 1, 0
+        });
+        cm.postConcat(bright);
+        petPaint.setColorFilter(new ColorMatrixColorFilter(cm));
     }
 
     private Movie load(String name) {
@@ -111,6 +125,10 @@ public class PetView extends View {
 
     public String currentName() {
         return currentName;
+    }
+
+    public void setWalking(boolean w) {
+        walking = w;
     }
 
     public void say(String text, long ms) {
@@ -196,6 +214,13 @@ public class PetView extends View {
             canvas.save();
             canvas.clipRect(0, 0, w, h);
             canvas.translate(0, y0);
+            if (walking) {
+                double ph = (System.currentTimeMillis() % 520) / 520.0 * 2 * Math.PI;
+                float ang = (float) Math.sin(ph) * 4.5f;
+                float bounce = (float) Math.abs(Math.sin(ph)) * 4f * density;
+                canvas.translate(0, -bounce);
+                canvas.rotate(ang, w / 2f, drawH);
+            }
             canvas.scale(scale, scale);
             canvas.translate(-SRC_X, 0);
             current.draw(canvas, 0, 0, petPaint);
